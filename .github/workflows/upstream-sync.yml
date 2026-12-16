@@ -1,0 +1,106 @@
+name: Upstream 同步检查
+
+# 每天（北京时间 01:30）看一眼 bean0283/twin-switch 有没有新提交：
+# 有 → 把上游代码推成 upstream-sync 分支并开/更新一个同步 PR，
+#      同时在这个 PR 的「main + 上游」合并结果上跑编译与测试；
+# 没有 → 什么都不做。main 永远不会被这个工作流直接改动。
+#
+# ⚠️ schedule 只在仓库默认分支（main）上的这份文件生效：合并 PR #1 后即启用。
+# 手动触发：Actions → Upstream 同步检查 → Run workflow。
+
+on:
+  schedule:
+    - cron: "30 17 * * *" # UTC 17:30 = 北京时间次日 01:30
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    name: 检查上游并推同步分支
+    runs-on: ubuntu-latest
+    outputs:
+      new_commits: ${{ steps.check.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: fetch upstream 并推同步分支
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          git remote add upstream https://github.com/bean0283/twin-switch.git
+          git fetch upstream main --quiet
+          NEW=$(git rev-list --count "origin/main..upstream/main")
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" = "0" ]; then
+            echo "上游无新提交，无需同步。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push -f origin "upstream/main:refs/heads/upstream-sync"
+          EXISTING=$(gh pr list --repo "$GITHUB_REPOSITORY" --head upstream-sync --base main --state open --json number -q '.[0].number')
+          if [ -z "$EXISTING" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --head upstream-sync --base main \
+              --title "sync: 上游有 $NEW 个新提交" \
+              --body "由 Upstream 同步检查自动创建。看 verify 任务的结果与冲突提示再决定合并；有冲突时本地 \`git merge upstream/main\` 解决。"
+            EXISTING="新建"
+          fi
+          echo "上游新增 $NEW 个提交；同步 PR：#$EXISTING" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: 合并结果验证（${{ matrix.kind }}）
+    needs: sync
+    if: needs.sync.outputs.new_commits != '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: rust
+            os: windows-latest
+          - kind: frontend
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: 模拟 PR 合并（main + upstream-sync）
+        shell: bash
+        run: |
+          git config user.name "ci-sync"
+          git config user.email "ci-sync@localhost"
+          git fetch origin upstream-sync --quiet
+          git merge origin/upstream-sync --no-edit \
+            || { echo "::error::合并有冲突，PR 页面会提示手动解决"; exit 1; }
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.kind == 'rust'
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.kind == 'rust'
+        with:
+          workspaces: "."
+      - name: 前端占位 + 时区（rust）
+        if: matrix.kind == 'rust'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Set-Content -Path dist\index.html -Value '<html><body>ci placeholder</body></html>'
+          Set-TimeZone -Id "China Standard Time"
+      - name: cargo test
+        if: matrix.kind == 'rust'
+        run: cargo test --workspace
+      - uses: actions/setup-node@v4
+        if: matrix.kind == 'frontend'
+        with:
+          node-version: 20
+          cache: npm
+      - name: 前端检查
+        if: matrix.kind == 'frontend'
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test

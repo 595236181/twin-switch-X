@@ -2708,7 +2708,7 @@ pub async fn workbuddy_session_search_estimate(uid: Option<String>) -> Value {
 
 /// 启动一次后台正文搜索。立即返回；结果用 [`workbuddy_session_search_progress`] 取。
 #[tauri::command]
-pub fn workbuddy_session_search_start(
+pub async fn workbuddy_session_search_start(
     search_id: String,
     uid: Option<String>,
     query: String,
@@ -2734,7 +2734,12 @@ pub fn workbuddy_session_search_start(
         .insert(search_id.clone(), job.clone());
 
     // 先算总量（metadata 遍历，几十个文件，毫秒级），进度条才有分母。
-    let est = workbuddy_sessions::search_estimate(uid.as_deref());
+    // ⚠️ 这是本命令里唯一碰磁盘的一步 —— 挪进 `off_main`，命令本体改成 async，
+    //    否则违反 `main_thread_guard` 自己的纪律（同步命令只许微秒级）。
+    let uid_for_est = uid.clone();
+    let est = off_main(move || workbuddy_sessions::search_estimate(uid_for_est.as_deref()))
+        .await
+        .unwrap_or_else(|_| json!({}));
     let total_bytes = est.get("bytes").and_then(Value::as_u64).unwrap_or(0);
     total.store(total_bytes as usize, std::sync::atomic::Ordering::Relaxed);
 
@@ -3564,6 +3569,10 @@ mod main_thread_guard {
         // ⚠️ 这条原来漏登记，导致 `heavy_commands_must_not_be_sync` 在
         //    feat/gateway-live-monitor 分支上直接是红的（2026-11-04 合并时补上）。
         "gateway_live_stats",
+        // 正文搜索的进度/取消：只动进程内任务表的锁与原子量，微秒级。
+        // （start 要扫 metadata 算总量，已改成 async + off_main，不在白名单。）
+        "workbuddy_session_search_progress",
+        "workbuddy_session_search_cancel",
     ];
 
     /// 扫自己的源码：任何被 `#[tauri::command]` 标注的**同步** `pub fn`

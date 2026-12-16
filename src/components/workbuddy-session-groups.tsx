@@ -47,6 +47,7 @@ import type {
   WbSessionGroupsReport,
   WbSessionTurn,
 } from "@/lib/trae-types";
+import { RELATION_HINTS } from "@/lib/session-terms";
 import { cn } from "@/lib/utils";
 
 /**
@@ -1006,7 +1007,14 @@ export function WorkbuddySessionGroups() {
                     }
                   />
                   <span className="min-w-0 flex-1 truncate">{m.accountName}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                  <span
+                    className="shrink-0 text-[11px] text-muted-foreground"
+                    title={
+                      m.compareBasis === "questions"
+                        ? "提问口径：只比对用户提问本身，不看回答与工具调用。"
+                        : RELATION_HINTS[m.relation]
+                    }
+                  >
                     {relLabel(m)}
                   </span>
                 </label>
@@ -1286,6 +1294,11 @@ function MemberCard({
             "shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium leading-[15px]",
             relPill(m.relation),
           )}
+          title={
+            m.compareBasis === "questions"
+              ? "提问口径：只比对用户提问本身，不看回答与工具调用。"
+              : RELATION_HINTS[m.relation]
+          }
         >
           {relLabel(m)}
         </span>

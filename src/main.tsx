@@ -6,6 +6,7 @@ import App from "./App";
 import "./index.css";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import * as api from "./lib/api";
+import { onCreditsUpdated } from "./lib/backend-events";
 import { installGlobalErrorHandlers } from "./lib/error-report";
 import { primeOverview, refreshOverview } from "./lib/overview-store";
 import { loadInitialRoute } from "./lib/route-memory";
@@ -97,4 +98,7 @@ void cacheReady.then(async () => {
   // 先搬明文再重算：顺序反了会算出一份「账号查不了」的快照，用户看到的第一个数字就是错的。
   await autoImportReferenceAccounts();
   void refreshOverview();
+  // 后台积分快照 / 签到入账跑完 → 重算总览。refreshOverview 自带 in-flight 去重，
+  // 事件每小时才一次，不会把后端打成刷屏。挂在入口是为了「首页没开也保持 store 常新」。
+  onCreditsUpdated(() => void refreshOverview());
 });

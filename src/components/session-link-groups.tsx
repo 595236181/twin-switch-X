@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RELATION_HINTS } from "@/lib/session-terms";
 import type { TraeLinkGroupRow, TraeLinkMemberRow } from "@/lib/trae-types";
 import { cn } from "@/lib/utils";
 
@@ -180,6 +181,13 @@ function MemberCard({
             "shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium leading-[15px]",
             relPill(m.relation ?? ""),
           )}
+          title={
+            m.contentState === "unreadable"
+              ? RELATION_HINTS.unreadable
+              : !m.alive
+                ? RELATION_HINTS.gone
+                : RELATION_HINTS[m.relation ?? ""]
+          }
         >
           {m.contentState === "unreadable"
             ? RELATION.unreadable

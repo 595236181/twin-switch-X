@@ -10,6 +10,7 @@ import {
 } from "@/components/credits-ui";
 import { creditResourceName } from "@/lib/credit-package-names";
 import * as api from "@/lib/api";
+import { onCreditsUpdated } from "@/lib/backend-events";
 import { isTransportError, useNetRepair } from "@/lib/net-repair";
 import type { WbCreditItem, WbCreditsResult } from "@/lib/trae-types";
 
@@ -119,6 +120,30 @@ export function useWorkbuddyCredits(): CreditsState {
       }
     })();
   }, [loadMeta, openRepair]);
+
+  /**
+   * 后台积分快照 / 签到入账跑完 → 重拉一次。
+   *
+   * 走 `force = false`：后端磁盘缓存刚被快照循环写过，这里只是把新数字搬进界面，
+   * 不会真的打接口。页面一直开着不再是「手动刷新才动」（用户反馈）。
+   */
+  useEffect(() => {
+    let alive = true;
+    const un = onCreditsUpdated(() => {
+      void (async () => {
+        try {
+          const fresh = await api.workbuddyCreditsQuery(false);
+          if (alive) setResult(fresh);
+        } catch {
+          // 后台联动刷新失败不打扰界面：数字保持旧值，下次事件或进页面再试。
+        }
+      })();
+    });
+    return () => {
+      alive = false;
+      un();
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
     setBusy(true);

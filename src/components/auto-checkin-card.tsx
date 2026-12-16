@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import * as api from "@/lib/api";
+import { onAutoCheckinResult } from "@/lib/backend-events";
 import type { AutoCheckinState } from "@/lib/trae-types";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,22 @@ export function AutoCheckinCard({ onRan }: { onRan?: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /**
+   * 后台定时签到跑完 → 卡片立刻跟上。
+   *
+   * 此前只有挂载时那一次 `load()`：后台 10 分钟定时签成功了，界面还显示
+   * 「今日未执行」，非得重进页面才看到结果（用户反馈「不实时响应」）。
+   */
+  useEffect(() => {
+    return onAutoCheckinResult((r) => {
+      if (r.state) setState(r.state as AutoCheckinState);
+      if ((r.ran?.length ?? 0) > 0) {
+        toast.success(`后台自动签到完成：${r.ran.map((s) => SCOPE_NAME[s] ?? s).join(" / ")}`);
+        onRan?.();
+      }
+    });
+  }, [onRan]);
 
   /**
    * 挂载时问一次「今天还缺什么」。

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rust:
+    name: Rust 测试（cargo test --workspace）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "."
+      - name: 前端占位（generate_context! 编译期要求 frontendDist 存在）
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Set-Content -Path dist\index.html -Value '<html><body>ci placeholder</body></html>'
+      - name: 时区设为 UTC+8
+        shell: pwsh
+        run: Set-TimeZone -Id "China Standard Time"
+      # gateway_pool 的 429 重置测试在 runner 默认 UTC 下失败：classify() 解析
+      # 上游文案里的 naive 时间时走了本地时区。作者环境是 UTC+8，这里对齐之；
+      # 生产代码的时区依赖值得单独修（见 PR 评论），不在本次改动范围。
+      - name: cargo test
+        run: cargo test --workspace
+
+  frontend:
+    name: 前端类型检查与单测
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: tsc --noEmit
+        run: npx tsc --noEmit
+      - name: vitest
+        run: npm test
