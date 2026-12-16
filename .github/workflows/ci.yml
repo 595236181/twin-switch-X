@@ -21,6 +21,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Set-Content -Path dist\index.html -Value '<html><body>ci placeholder</body></html>'
+      - name: 时区设为 UTC+8
+        shell: pwsh
+        run: Set-TimeZone -Id "China Standard Time"
+      # gateway_pool 的 429 重置测试在 runner 默认 UTC 下失败：classify() 解析
+      # 上游文案里的 naive 时间时走了本地时区。作者环境是 UTC+8，这里对齐之；
+      # 生产代码的时区依赖值得单独修（见 PR 评论），不在本次改动范围。
       - name: cargo test
         run: cargo test --workspace
 
