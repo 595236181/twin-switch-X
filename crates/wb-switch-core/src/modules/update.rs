@@ -25,7 +25,7 @@ use crate::modules::config::{
 
 /// 应用当前版本（来自 `Cargo.toml` 的 `package.version`）。
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GITHUB_OWNER: &str = "bean0283";
+pub const GITHUB_OWNER: &str = "595236181";
 
 /// GitHub 的公开加速镜像（前缀式：`{mirror}{完整 github url}`）。
 ///
@@ -87,7 +87,7 @@ pub fn with_mirrors(url: &str, mirrors: &[String]) -> Vec<String> {
     }
     out
 }
-pub const GITHUB_REPO: &str = "twin-switch";
+pub const GITHUB_REPO: &str = "twin-switch-X";
 
 /// 成功结果缓存有效期（6 小时）。后台周期检查（30 分钟一轮）多数轮次命中缓存、
 /// 不发网络请求；设置页 / 界面上手动点「检查更新」传 `force=true` 强制刷新。
@@ -534,8 +534,8 @@ mod tests {
 
     #[test]
     fn version_constants_point_at_the_real_repo() {
-        assert_eq!(GITHUB_OWNER, "bean0283");
-        assert_eq!(GITHUB_REPO, "twin-switch");
+        assert_eq!(GITHUB_OWNER, "595236181");
+        assert_eq!(GITHUB_REPO, "twin-switch-X");
         assert!(!APP_VERSION.is_empty());
     }
 
