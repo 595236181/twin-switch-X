@@ -62,6 +62,7 @@ import * as api from "@/lib/api";
 import { revealExported } from "@/lib/reveal";
 import { resolveSelectableKey } from "@/lib/trae-client-list";
 import { readStored, STORAGE_PREFIX, writeStored } from "@/lib/storage-keys";
+import { TERM_HINTS } from "@/lib/session-terms";
 import { cn } from "@/lib/utils";
 import type {
   TraeBatchDeleteReport,
@@ -1562,7 +1563,9 @@ export default function TraeRecordsPage() {
               {status.exists ? (
                 <Badge className="bg-emerald-500/15 text-emerald-600">已解密</Badge>
               ) : (
-                <Badge variant="secondary">未解密</Badge>
+                <Badge variant="secondary" title={TERM_HINTS.notDecrypted}>
+                  未解密
+                </Badge>
               )}
             </CardTitle>
             <CardDescription className="break-all font-mono text-xs">{status.path}</CardDescription>
@@ -1880,7 +1883,11 @@ export default function TraeRecordsPage() {
                             {s.updated || "—"}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                            {s.messages ? `${s.messages.toLocaleString("zh-CN")} 条` : "无正文"}
+                            {s.messages ? (
+                              `${s.messages.toLocaleString("zh-CN")} 条`
+                            ) : (
+                              <span title={TERM_HINTS.noBody}>无正文</span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center justify-end gap-1">
@@ -2333,7 +2340,12 @@ export default function TraeRecordsPage() {
                                     </td>
                                     <td className="px-3 py-2 text-xs">
                                       {!s.messages ? (
-                                        <span className="text-muted-foreground">无正文</span>
+                                        <span
+                                          className="text-muted-foreground"
+                                          title={TERM_HINTS.noBody}
+                                        >
+                                          无正文
+                                        </span>
                                       ) : (
                                         <span className="text-muted-foreground">可复制</span>
                                       )}

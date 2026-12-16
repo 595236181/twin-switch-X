@@ -19,6 +19,7 @@ import { AccountCard, Chip, IconAction } from "@/components/account-card";
 import { CreditsSummaryBar } from "@/components/credits-ui";
 import { AccountTokenDialog } from "@/components/account-token-dialog";
 import { RenewAllTokensButton } from "@/components/renew-all-tokens";
+import { onCreditsUpdated } from "@/lib/backend-events";
 import { SHOW_LOCAL_LOGIN_IMPORT } from "@/lib/feature-flags";
 import { CheckinButton } from "@/components/checkin-button";
 import {
@@ -258,6 +259,12 @@ export default function QoderAccountsPage() {
 
   useEffect(() => {
     void reload();
+  }, [reload]);
+
+  // 后台积分快照跑完 → 重读账号行。credits 是快照循环写进本地账号库的，
+  // reload 只读盘不打接口，页面开着数字就会自己跟上。
+  useEffect(() => {
+    return onCreditsUpdated(() => void reload());
   }, [reload]);
 
   const shown = useMemo(() => rows.filter((r) => r.region === tab), [rows, tab]);

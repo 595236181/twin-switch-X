@@ -1,5 +1,5 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 mod commands;
 pub mod selfcheck;
 mod update_service;
@@ -206,12 +206,20 @@ pub fn run() {
             // 太早反而容易被打断。
             //
             // 只在用户**自己开了**自动签到时才发请求（模块内部先看开关）。
+            let checkin_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(8)).await;
                 let r = wb_switch_core::modules::auto_checkin::maybe_run("auto").await;
                 let ran = r.get("ran").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
                 if ran > 0 {
                     eprintln!("[auto-checkin] 本次自动签到执行了 {ran} 个平台");
+                    // 跑完必须推给界面：签到卡此前只在挂载时拉一次状态，后台签完了
+                    // 界面还显示「今日未执行」，要重进页面才看得到（用户反馈）。
+                    let _ = checkin_handle.emit("auto-checkin-result", &r);
+                    let _ = checkin_handle.emit(
+                        "credits-updated",
+                        serde_json::json!({ "reason": "auto-checkin" }),
+                    );
                 }
             });
 
@@ -226,6 +234,7 @@ pub fn run() {
             // 太密（比如每分钟）会让日志和磁盘写入变得没意义。
             // 是否真的要跑由 `tick_due_now()` 判定（开关 + 今天还差哪些 + 过 6 点），
             // 判据只写在那一个纯函数里。
+            let tick_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 // 间隔默认 10 分钟；排查时可临时改小（如 30 秒）验证这条链路真的在转：
                 //   set TWIN_AUTO_CHECKIN_TICK_SECS=30
@@ -248,6 +257,12 @@ pub fn run() {
                         .unwrap_or(0);
                     if ran > 0 {
                         eprintln!("[auto-checkin] 定时触发：执行了 {ran} 个平台");
+                        // 同启动那次：界面开着就该立刻看到，不该等用户重进页面。
+                        let _ = tick_handle.emit("auto-checkin-result", &r);
+                        let _ = tick_handle.emit(
+                            "credits-updated",
+                            serde_json::json!({ "reason": "auto-checkin-tick" }),
+                        );
                     }
                 }
             });
@@ -261,6 +276,7 @@ pub fn run() {
             // 默认 60 分钟：一天 24 个点足够画出「今天消耗了多少」，
             // 又不会让上游觉得被刷（每次只是查一次额度，不是签到）。
             // 排查时可 `TWIN_CREDIT_SNAPSHOT_SECS=120` 加速验证（下限 60 秒）。
+            let snapshot_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let secs = std::env::var("TWIN_CREDIT_SNAPSHOT_SECS")
                     .ok()
@@ -292,6 +308,12 @@ pub fn run() {
                             }
                         }
                     }
+                    // 这一轮的新数字已经落进各自的磁盘缓存 —— 通知界面重拉。
+                    // 此前循环只管写盘，页面开着就永远是旧值（用户反馈「积分要手动刷」）。
+                    let _ = snapshot_handle.emit(
+                        "credits-updated",
+                        serde_json::json!({ "reason": "credit-snapshot" }),
+                    );
                 }
             });
             Ok(())

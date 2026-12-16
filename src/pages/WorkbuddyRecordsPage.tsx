@@ -53,6 +53,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import * as api from "@/lib/api";
 import { revealExported } from "@/lib/reveal";
+import { TERM_HINTS } from "@/lib/session-terms";
 import { cn } from "@/lib/utils";
 import { groupSizes, isOlderDup, newestIdByGroup } from "@/lib/wb-dup";
 import type {
@@ -1466,7 +1467,11 @@ export default function WorkbuddyRecordsPage() {
                                 {timeLabel(s.updatedAt)}
                               </td>
                               <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
-                                {s.hasBody ? humanSize(s.bodyBytes) : "无正文"}
+                                {s.hasBody ? (
+                                  humanSize(s.bodyBytes)
+                                ) : (
+                                  <span title={TERM_HINTS.noBody}>无正文</span>
+                                )}
                               </td>
                               <td className="px-3 py-2 text-right">
                                 <div className="flex justify-end gap-1">
@@ -1818,7 +1823,9 @@ export default function WorkbuddyRecordsPage() {
                               </td>
                               <td className="px-3 py-2 text-xs">
                                 {disabled && !s.hasBody ? (
-                                  <span className="text-muted-foreground">无正文</span>
+                                  <span className="text-muted-foreground" title={TERM_HINTS.noBody}>
+                                    无正文
+                                  </span>
                                 ) : p && !p.available ? (
                                   <span className="text-destructive">{p.reason}</span>
                                 ) : (

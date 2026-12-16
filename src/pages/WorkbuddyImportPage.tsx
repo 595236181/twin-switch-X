@@ -42,6 +42,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { TraeClientSwitcher, type TraeClientOption } from "@/components/trae-client-switcher";
 import { WorkbuddySessionEditor } from "@/components/workbuddy-session-editor";
+import { TERM_HINTS } from "@/lib/session-terms";
 import { cn } from "@/lib/utils";
 import * as api from "@/lib/api";
 import { isSelectableClient } from "@/lib/trae-client-list";
@@ -1251,7 +1252,7 @@ function SessionRow({
             </Badge>
           ) : null}
           {!session.has_body ? (
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-[10px]" title={TERM_HINTS.noBody}>
               无正文
             </Badge>
           ) : null}
