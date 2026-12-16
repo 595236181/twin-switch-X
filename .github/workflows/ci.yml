@@ -16,6 +16,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "."
+      - name: 前端占位（generate_context! 编译期要求 frontendDist 存在）
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Set-Content -Path dist\index.html -Value '<html><body>ci placeholder</body></html>'
       - name: cargo test
         run: cargo test --workspace
 
