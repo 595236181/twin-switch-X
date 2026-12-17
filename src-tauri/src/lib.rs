@@ -273,8 +273,10 @@ pub fn run() {
             // 采样点会稀到只剩「每日重置」，看起来只有收入、没有支出
             // （2026-11-17 用户反馈「消耗了却看不到、Trae 完全没数据、Qoder 也不对」）。
             //
-            // 默认 60 分钟：一天 24 个点足够画出「今天消耗了多少」，
-            // 又不会让上游觉得被刷（每次只是查一次额度，不是签到）。
+            // 默认 10 分钟（原 60 分钟）：小时级循环「后台确实刷新了，但人看着
+            // 就是不动」——用户感知里等于没做（1.0.1-X 用户反馈）。10 分钟一轮
+            // 既跟得上日内消耗，又不至于把上游打爆；窗口重新聚焦时另有
+            // `credits_snapshot_now` 即时补一轮（5 分钟节流）。
             // 排查时可 `TWIN_CREDIT_SNAPSHOT_SECS=120` 加速验证（下限 60 秒）。
             let snapshot_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -282,38 +284,10 @@ pub fn run() {
                     .ok()
                     .and_then(|v| v.trim().parse::<u64>().ok())
                     .filter(|v| *v >= 60)
-                    .unwrap_or(60 * 60);
+                    .unwrap_or(10 * 60);
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
-                    // Trae：全部客户端扫一遍（内部有缓存窗口，force 只为跳过它）。
-                    if let Err(e) = commands::trae_credits_query(None, Some(true)).await {
-                        eprintln!("[credit-snapshot] Trae 查询失败：{e}");
-                    }
-                    // WorkBuddy：所有账号一遍。
-                    let wb = commands::workbuddy_credits_query(Some(true)).await;
-                    if wb.get("ok").and_then(|v| v.as_bool()) == Some(false) {
-                        eprintln!("[credit-snapshot] WorkBuddy 查询失败：{}", wb.get("error").cloned().unwrap_or_default());
-                    }
-                    // Qoder：没有「批量刷新」命令，逐账号只读查一次额度（失败不影响其它账号）。
-                    for region in [
-                        wb_switch_core::modules::qoder_realm::QoderRegion::Cn,
-                        wb_switch_core::modules::qoder_realm::QoderRegion::Global,
-                    ] {
-                        let Ok(accounts) = wb_switch_core::modules::qoder_accounts::list(region) else {
-                            continue;
-                        };
-                        for acc in accounts {
-                            if let Err(e) = wb_switch_core::modules::qoder_api::refresh_account(&acc).await {
-                                eprintln!("[credit-snapshot] Qoder {} 查询失败：{e}", acc.label());
-                            }
-                        }
-                    }
-                    // 这一轮的新数字已经落进各自的磁盘缓存 —— 通知界面重拉。
-                    // 此前循环只管写盘，页面开着就永远是旧值（用户反馈「积分要手动刷」）。
-                    let _ = snapshot_handle.emit(
-                        "credits-updated",
-                        serde_json::json!({ "reason": "credit-snapshot" }),
-                    );
+                    commands::run_credit_snapshot_round(&snapshot_handle).await;
                 }
             });
             Ok(())
@@ -327,6 +301,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::credits_snapshot_now,
             commands::qoder_regions,
             commands::qoder_account_token,
             commands::qoder_account_token_refresh,

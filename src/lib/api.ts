@@ -841,6 +841,18 @@ export function appWindowReady(): Promise<void> {
   return call("app_window_ready", {});
 }
 
+/**
+ * 窗口重新获得焦点时调用：后端按需补一轮积分快照（5 分钟节流）。
+ * 返回 `{ ok, ran?, skipped? }`；被节流时 `skipped === "throttled"`。
+ */
+export function creditsSnapshotNow(): Promise<{
+  ok: boolean;
+  ran?: boolean;
+  skipped?: string;
+}> {
+  return call("credits_snapshot_now", {});
+}
+
 /** 删除预览：标题 / 各表行数 / 磁盘文件（只读，不删任何东西）。 */
 export function traeDeleteInfo(clientKey: string, sessionId: string): Promise<TraeDeleteInfo> {
   return call("trae_delete_info", { clientKey, sessionId });

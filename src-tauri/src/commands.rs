@@ -4913,3 +4913,61 @@ fn mask_secret(s: &str) -> String {
     let tail: String = s.chars().skip(n - 2).collect();
     format!("{head}{}{tail}", "*".repeat(n.saturating_sub(4).min(10)))
 }
+
+/// 一轮积分快照：三家逐个查额度落盘，跑完通知界面。
+///
+/// ⚠️ 后台周期循环（lib.rs）与「窗口重新聚焦」触发（[`credits_snapshot_now`]）**共用
+/// 这一份**——两边各写一遍查询序列，迟早会有一边漏掉某个平台。
+pub async fn run_credit_snapshot_round(app: &tauri::AppHandle) {
+    // Trae：全部客户端扫一遍（内部有缓存窗口，force 只为跳过它）。
+    if let Err(e) = trae_credits_query(None, Some(true)).await {
+        eprintln!("[credit-snapshot] Trae 查询失败：{e}");
+    }
+    // WorkBuddy：所有账号一遍。
+    let wb = workbuddy_credits_query(Some(true)).await;
+    if wb.get("ok").and_then(|v| v.as_bool()) == Some(false) {
+        eprintln!(
+            "[credit-snapshot] WorkBuddy 查询失败：{}",
+            wb.get("error").cloned().unwrap_or_default()
+        );
+    }
+    // Qoder：没有「批量刷新」命令，逐账号只读查一次额度（失败不影响其它账号）。
+    for region in [qoder_realm::QoderRegion::Cn, qoder_realm::QoderRegion::Global] {
+        let Ok(accounts) = qoder_accounts::list(region) else {
+            continue;
+        };
+        for acc in accounts {
+            if let Err(e) = qoder_api::refresh_account(&acc).await {
+                eprintln!("[credit-snapshot] Qoder {} 查询失败：{e}", acc.label());
+            }
+        }
+    }
+    let _ = app.emit("credits-updated", json!({ "reason": "credit-snapshot" }));
+}
+
+/// 「窗口聚焦」刷新的节流：这段时间内不重复打上游（毫秒）。
+const FOCUS_SNAPSHOT_THROTTLE_MS: i64 = 5 * 60 * 1000;
+
+/// 前端在窗口重新获得焦点时调用：距上一轮超过 5 分钟就立刻补一轮快照。
+///
+/// 为什么需要：周期循环再快也有盲区，而用户**恰恰在看窗口时才关心积分**——
+/// 从 Trae 切回 TwinSwitch 的这一下，就该看到接近实时的数字（用户反馈
+/// 「还是不会实时更新积分」的根因是小时级循环感知不到）。节流防止 alt-tab
+/// 来回切把上游打爆。
+#[tauri::command]
+pub async fn credits_snapshot_now(app: tauri::AppHandle) -> Value {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let now = qoder_accounts::now_ms();
+    let prev = LAST.load(Ordering::Relaxed);
+    if now - prev < FOCUS_SNAPSHOT_THROTTLE_MS {
+        return json!({
+            "ok": true,
+            "skipped": "throttled",
+            "nextInMs": FOCUS_SNAPSHOT_THROTTLE_MS - (now - prev),
+        });
+    }
+    LAST.store(now, Ordering::Relaxed);
+    run_credit_snapshot_round(&app).await;
+    json!({ "ok": true, "ran": true })
+}

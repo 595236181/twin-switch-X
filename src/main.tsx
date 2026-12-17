@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import "@fontsource-variable/bricolage-grotesque";
 import App from "./App";
@@ -57,6 +58,12 @@ function mount() {
   // ⭐ 窗口是「隐藏启动」的：首帧画完就喊后端显示窗口，白屏全程不可见。
   // 失败静默 —— lib.rs 的 5 秒兜底定时器会强制显示，不会出现「永远打不开」。
   api.appWindowReady().catch(() => {});
+
+  // 窗口重新获得焦点 → 让后端按需补一轮积分快照（后端自带 5 分钟节流）。
+  // 周期循环再快也有盲区，而用户恰恰是「切回来看一眼」时才关心积分准不准。
+  void getCurrentWindow()
+    .listen("tauri://focus", () => void api.creditsSnapshotNow().catch(() => {}))
+    .catch(() => {});
 }
 
 /** 自动搬家的最长等待：这是个可选动作，**不许**把启动路径拖住。 */
