@@ -1,7 +1,7 @@
 {
   "name": "twin-switch",
   "private": true,
-  "version": "1.0.2-X",
+  "version": "1.0.1-X",
   "type": "module",
   "scripts": {
     "dev": "vite",
