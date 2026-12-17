@@ -4948,26 +4948,30 @@ pub async fn run_credit_snapshot_round(app: &tauri::AppHandle) {
 /// 「窗口聚焦」刷新的节流：这段时间内不重复打上游（毫秒）。
 const FOCUS_SNAPSHOT_THROTTLE_MS: i64 = 5 * 60 * 1000;
 
-/// 前端在窗口重新获得焦点时调用：距上一轮超过 5 分钟就立刻补一轮快照。
+/// 窗口重新获得焦点 → 节流判断 + 起一轮快照。返回是否真的触发。
 ///
-/// 为什么需要：周期循环再快也有盲区，而用户**恰恰在看窗口时才关心积分**——
-/// 从 Trae 切回 TwinSwitch 的这一下，就该看到接近实时的数字（用户反馈
-/// 「还是不会实时更新积分」的根因是小时级循环感知不到）。节流防止 alt-tab
-/// 来回切把上游打爆。
-#[tauri::command]
-pub async fn credits_snapshot_now(app: tauri::AppHandle) -> Value {
+/// ⚠️ 由 Rust 侧 `WindowEvent::Focused` 驱动（lib.rs 的 on_window_event），
+/// **不走** JS 的 `getCurrentWindow().listen("tauri://focus")` —— 后者需要
+/// `core:window:allow-listen` 权限，capability 没给就会被静默拒绝
+/// （1.0.1-X 首发就栽在这里：用户反馈「切回来还是没变」）。
+pub fn focus_snapshot_now(app: tauri::AppHandle) -> bool {
     use std::sync::atomic::{AtomicI64, Ordering};
     static LAST: AtomicI64 = AtomicI64::new(0);
     let now = qoder_accounts::now_ms();
     let prev = LAST.load(Ordering::Relaxed);
     if now - prev < FOCUS_SNAPSHOT_THROTTLE_MS {
-        return json!({
-            "ok": true,
-            "skipped": "throttled",
-            "nextInMs": FOCUS_SNAPSHOT_THROTTLE_MS - (now - prev),
-        });
+        return false;
     }
     LAST.store(now, Ordering::Relaxed);
-    run_credit_snapshot_round(&app).await;
-    json!({ "ok": true, "ran": true })
+    tauri::async_runtime::spawn(async move {
+        run_credit_snapshot_round(&app).await;
+    });
+    true
+}
+
+/// 手动触发用的命令入口（与聚焦共用同一份节流）。
+#[tauri::command]
+pub async fn credits_snapshot_now(app: tauri::AppHandle) -> Value {
+    let ran = focus_snapshot_now(app);
+    json!({ "ok": true, "ran": ran })
 }

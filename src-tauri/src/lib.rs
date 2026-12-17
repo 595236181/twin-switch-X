@@ -294,6 +294,11 @@ pub fn run() {
         })
         // 点窗口关闭按钮：先记窗口几何（用户感知的「退出」时刻），再隐藏到托盘
         .on_window_event(|window, event| {
+            // 窗口重新获得焦点（alt-tab 切回 / 从托盘唤起）→ 按需补一轮积分快照。
+            // 5 分钟节流在 commands::focus_snapshot_now 里，来回切不会打爆上游。
+            if let WindowEvent::Focused(true) = event {
+                commands::focus_snapshot_now(window.app_handle().clone());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 window_state::save(window);
                 api.prevent_close();
