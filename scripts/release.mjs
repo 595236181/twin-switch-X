@@ -37,8 +37,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const OWNER = "bean0283";
-const REPO = "twin-switch";
+const OWNER = "595236181";
+const REPO = "twin-switch-X";
 
 const argv = process.argv.slice(2);
 const hasFlag = (name) => argv.includes(`--${name}`);
