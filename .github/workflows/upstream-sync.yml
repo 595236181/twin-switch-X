@@ -44,10 +44,16 @@ jobs:
           git push -f origin "upstream/main:refs/heads/upstream-sync"
           EXISTING=$(gh pr list --repo "$GITHUB_REPOSITORY" --head upstream-sync --base main --state open --json number -q '.[0].number')
           if [ -z "$EXISTING" ]; then
-            gh pr create --repo "$GITHUB_REPOSITORY" --head upstream-sync --base main \
+            # 建 PR 需要仓库设置勾选「Allow GitHub Actions to create and approve pull
+            # requests」（Settings → Actions → General）。没勾时退化为「只推分支 +
+            # 醒目提示」，绝不静默失败（12-17~12-21 连续 5 天就是这么漏掉 1.0.2/1.0.3 的）。
+            if gh pr create --repo "$GITHUB_REPOSITORY" --head upstream-sync --base main \
               --title "sync: 上游有 $NEW 个新提交" \
-              --body "由 Upstream 同步检查自动创建。看 verify 任务的结果与冲突提示再决定合并；有冲突时本地 \`git merge upstream/main\` 解决。"
-            EXISTING="新建"
+              --body "由 Upstream 同步检查自动创建。看 verify 任务的结果与冲突提示再决定合并；有冲突时本地 \`git merge upstream/main\` 解决。"; then
+              EXISTING="新建"
+            else
+              EXISTING="创建失败（去 Settings→Actions 勾选 PR 权限，或手动开 PR：main ← upstream-sync）"
+            fi
           fi
           echo "上游新增 $NEW 个提交；同步 PR：#$EXISTING" >> "$GITHUB_STEP_SUMMARY"
 
